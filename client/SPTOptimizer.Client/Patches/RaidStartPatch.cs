@@ -36,6 +36,11 @@ namespace SPTOptimizer.Client.Patches
             {
                 Physics.reuseCollisionCallbacks = true;
                 ApplyGcSlice();
+                if (Plugin.RaidCensus.Value && !(__instance is HideoutGameWorld))
+                {
+                    LogCensus(__instance);
+                }
+
                 if (Plugin.GcAtRaidStart.Value && !(__instance is HideoutGameWorld))
                 {
                     var before = GC.GetTotalMemory(false);
@@ -50,6 +55,53 @@ namespace SPTOptimizer.Client.Patches
             {
                 Plugin.Log.LogWarning($"SPT Optimizer: raid-start tweaks failed: {ex.Message}");
             }
+        }
+
+        /// <summary>
+        /// One line in the BepInEx log describing what this map is heavy on, so a run on another PC shows where the
+        /// frame goes: lights and how many cast shadows, per-light components that tick every frame, loose loot,
+        /// renderers and bots. Runs once per raid (a few tens of milliseconds while spawning).
+        /// </summary>
+        private static void LogCensus(GameWorld world)
+        {
+            var start = Time.realtimeSinceStartup;
+            var lights = UnityEngine.Object.FindObjectsOfType<Light>();
+            int shadowed = 0, point = 0, spot = 0;
+            foreach (var l in lights)
+            {
+                if (l.shadows != LightShadows.None)
+                {
+                    shadowed++;
+                }
+
+                if (l.type == LightType.Point)
+                {
+                    point++;
+                }
+                else if (l.type == LightType.Spot)
+                {
+                    spot++;
+                }
+            }
+
+            var renderers = UnityEngine.Object.FindObjectsOfType<Renderer>();
+            var shadowCasters = 0;
+            foreach (var r in renderers)
+            {
+                if (r.shadowCastingMode != UnityEngine.Rendering.ShadowCastingMode.Off)
+                {
+                    shadowCasters++;
+                }
+            }
+
+            Plugin.Log.LogInfo(
+                $"SPT Optimizer census [{world.LocationId}]: lights {lights.Length} (point {point}, spot {spot}, " +
+                $"shadowed {shadowed}), LightShadowCasterDistance {UnityEngine.Object.FindObjectsOfType<LightShadowCasterDistance>().Length}, " +
+                $"AdvancedLight {UnityEngine.Object.FindObjectsOfType<AdvancedLight>().Length}, " +
+                $"renderers {renderers.Length} (shadow casters {shadowCasters}), " +
+                $"loose loot {UnityEngine.Object.FindObjectsOfType<EFT.Interactive.LootItem>().Length}, " +
+                $"players/bots {world.AllAlivePlayersList.Count} " +
+                $"({(Time.realtimeSinceStartup - start) * 1000f:0} ms)");
         }
 
         private static void ApplyGcSlice()

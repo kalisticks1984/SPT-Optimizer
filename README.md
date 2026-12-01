@@ -4,7 +4,7 @@ A performance patch for single-player Tarkov (SPT 4.1.6). The goal is a steady 1
 RTX 2070 / 64 GB machine wherever that's possible. Tarkov is limited by its main thread (bots, animation, draw
 calls), so most of the work goes there.
 
-> **Status: early test build.** 0.1.0 compiles against SPT 4.1.6 but has not been played in game yet. Expect rough
+> **Status: early test build.** 0.1.1 compiles against SPT 4.1.6 but has not been played in game yet. Expect rough
 > edges; if something misbehaves, turn that switch off and open an issue with your `BepInEx/LogOutput.log`.
 
 Every optimization has its own switch in the BepInEx config (`com.sptoptimizer.client.cfg`, or F12 in game with
@@ -16,7 +16,7 @@ game's own value.
 **Co-op note:** bot AI runs on the raid host. A player who joins someone else's raid sees bots as network puppets, so
 the bot AI savings only help the host (or a solo player). Rendering, scope and graphics savings help everyone.
 
-## What it does (client plugin 0.1.0)
+## What it does (client plugin 0.1.1)
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -30,6 +30,8 @@ the bot AI savings only help the host (or a solo player). Rendering, scope and g
 | Throttle off-screen distant bot bodies | on | A bot's body tick (movement, animator, weapon, health) runs at 45 Hz with the skipped time passed in, for bots off screen and over 60 m from every human player. Same as that bot running at 45 FPS. |
 | No shadows from loose loot | on | The game already does this for loose weapons and parts; extended to all loose loot except corpses. |
 | Loose loot / corpse / shell casing draw distance | 150 / 400 / 40 m | The game gives every layer the Overall Visibility distance (up to 3000 m). These three layers are small and numerous, so they get their own shorter distance on the main camera (scopes are unaffected). |
+| Skip redundant map-light updates | on | Map lights with `LightShadowCasterDistance` re-send the same 32 shadow distances to the engine every frame, and `AdvancedLight` re-sends unchanged material values (and rewrites a transform) every frame. Both now write only when something changed; shadow distances are still refreshed every ~2 s. |
+| Log map census at raid start | on | One line per raid in the BepInEx log: lights (and how many cast shadows), renderers and shadow casters, loose loot, bots. |
 | Collect garbage at raid start | on | One full GC while you spawn, so loading garbage isn't collected during play. Also turns on Physics.reuseCollisionCallbacks. |
 | Incremental GC time per frame | 0 (game's 3 ms) | For benchmarking. |
 | Let far PMCs stand by | **off** (changes behaviour) | Gives PMCs the stand-by scavs already have: with nobody near, they walk to cover and idle until someone approaches. Big AI saving on large maps, but PMCs roam less. |
@@ -69,4 +71,9 @@ dotnet build -c Release -p:SptPath="C:\path\to\SPT"
 - Realtime light shadow distances, grass and terrain distances, shader warm-up.
 
 Checked and already handled by the game (no patch needed): corpse ragdolls (rigidbodies removed once still),
-audio occlusion (one source processed per frame), off-screen bot body poses.
+audio occlusion (one source processed per frame), off-screen bot body poses, point-light shadows (culled at
+12-17 m by the game's light culling), trigger searches (async, only when the player moves), the per-bot danger
+and mine checks (gated to twice a second).
+
+A scan of every per-frame method in the decompiled game code found no other per-frame scene searches, LINQ or
+allocations on in-raid paths; the remaining hits were in menus, debug/editor tools or seasonal scripts.

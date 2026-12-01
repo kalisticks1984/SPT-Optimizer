@@ -19,7 +19,7 @@ namespace SPTOptimizer.Client
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.sptoptimizer.client";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -36,6 +36,8 @@ namespace SPTOptimizer.Client
         internal static ConfigEntry<bool> RemoveSptDebugLogHook;
         internal static ConfigEntry<bool> GcAtRaidStart;
         internal static ConfigEntry<float> GcSliceMs;
+        internal static ConfigEntry<bool> LightUpdateFix;
+        internal static ConfigEntry<bool> RaidCensus;
 
         // Bot AI throttling
         internal static ConfigEntry<bool> BotThrottleEnabled;
@@ -100,6 +102,14 @@ namespace SPTOptimizer.Client
                 new ConfigDescription("0 = leave it (the game uses 3 ms). Lower = smoother frames while collecting, " +
                 "but a higher chance of a full blocking collection. For benchmarking.",
                 new AcceptableValueRange<float>(0f, 5f)));
+
+            LightUpdateFix = Config.Bind("2. Optimizations", "Skip redundant map-light updates", true,
+                "Map lights with LightShadowCasterDistance re-send the same shadow distances to the engine every " +
+                "frame, and AdvancedLight re-sends unchanged material values every frame. Both now only write when " +
+                "something changed (shadow distances are still refreshed every ~2 s).");
+            RaidCensus = Config.Bind("1. Measurement", "Log map census at raid start", true,
+                "Writes one line to the BepInEx log per raid: light count and how many cast shadows, renderers, " +
+                "loose loot and bots. Useful for comparing maps and PCs.");
 
             BotThrottleEnabled = Config.Bind("2b. Bot AI", "Throttle distant bot AI", true,
                 "Bots far from every human player think (decide, path, aim, SAIN logic) at a fixed rate instead of " +
@@ -178,6 +188,7 @@ namespace SPTOptimizer.Client
             Install("bot body throttle", BodyThrottlePatch.Install);
             Install("loot shadows", LootShadowPatch.Install);
             Install("raid-start tweaks", RaidStartPatch.Install);
+            Install("map-light updates", LightPatches.Install);
 
             gameObject.AddComponent<PerfOverlay>();
             gameObject.AddComponent<GraphicsTuner>();

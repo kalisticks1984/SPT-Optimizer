@@ -149,6 +149,8 @@ namespace SPTOptimizer.Client
                 GC.GetTotalMemory(false) / (1024 * 1024));
             sb.AppendFormat("job flushes {0}   fika sends skipped {1}\n", JobFlushPatch.Flushes, FikaSoloPatch.Skipped);
             sb.AppendFormat("bullet checks skipped {0}\n", BallisticCullPatch.Skipped);
+            sb.AppendFormat("light updates skipped: shadow-distance {0}, advanced {1}\n", LightPatches.ShadowSkips,
+                LightPatches.AdvancedSkips);
             if (BotThrottle.Enabled)
             {
                 sb.AppendFormat("bot AI this frame: {0} thinking, {1} throttled\n", BotThrottle.RanThisFrame,
