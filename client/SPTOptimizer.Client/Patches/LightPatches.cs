@@ -44,8 +44,9 @@ namespace SPTOptimizer.Client.Patches
         private static readonly AccessTools.FieldRef<AdvancedLight, float> LastRadiusRef =
             AccessTools.FieldRefAccess<AdvancedLight, float>("_lastRadius");
 
-        private static readonly int CubeHelperScale = Shader.PropertyToID("_CubeHelperScale");
-        private static readonly int CubeHelperShift = Shader.PropertyToID("_CubeHelperShift");
+        // Looked up on first use rather than in the type initializer (engine call; keeps Install testable offline).
+        private static int _cubeHelperScale = -1;
+        private static int _cubeHelperShift = -1;
 
         internal static long ShadowSkips;
         internal static long AdvancedSkips;
@@ -149,8 +150,14 @@ namespace SPTOptimizer.Client.Patches
 
             if (fresh || state.Scale != scale || state.Shift != shift)
             {
-                material.SetVector(CubeHelperScale, scale);
-                material.SetVector(CubeHelperShift, shift);
+                if (_cubeHelperScale < 0)
+                {
+                    _cubeHelperScale = Shader.PropertyToID("_CubeHelperScale");
+                    _cubeHelperShift = Shader.PropertyToID("_CubeHelperShift");
+                }
+
+                material.SetVector(_cubeHelperScale, scale);
+                material.SetVector(_cubeHelperShift, shift);
                 state.Scale = scale;
                 state.Shift = shift;
                 changed = true;

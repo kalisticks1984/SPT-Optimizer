@@ -6,6 +6,8 @@ using HarmonyLib;
 using SPTOptimizer.Client.Patches;
 using UnityEngine;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("SPTOptimizer.Harness")]
+
 namespace SPTOptimizer.Client
 {
     /// <summary>
@@ -19,7 +21,7 @@ namespace SPTOptimizer.Client
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.sptoptimizer.client";
-        public const string Version = "0.1.3";
+        public const string Version = "0.1.4";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -91,11 +93,45 @@ namespace SPTOptimizer.Client
         internal static ConfigEntry<float> ThrottleMinDistance;
         internal static ConfigEntry<int> ThrottleEvery;
 
+        private static int _installed;
+        private static int _failed;
+
         private void Awake()
         {
             Log = Logger;
             Harmony = new Harmony(Guid);
+            Logger.LogInfo($"SPT Optimizer {Version} starting");
 
+            // Unity swallows exceptions thrown from Awake (they don't reach the BepInEx log), so anything that can
+            // throw here is caught and reported explicitly.
+            try
+            {
+                BindConfig(Config);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"SPT Optimizer: reading the config failed, nothing was installed: {ex}");
+                return;
+            }
+
+            try
+            {
+                InstallAll();
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError($"SPT Optimizer: startup failed after {_installed} patches: {ex}");
+                return;
+            }
+
+            Logger.LogInfo($"SPT Optimizer {Version} loaded: {_installed} patches installed" +
+                           (_failed > 0 ? $", {_failed} not installed (see warnings above)" : ""));
+        }
+
+        // Static and parameterised (the parameter shadows BaseUnityPlugin.Config) so the test harness can run the real
+        // config binding outside the game.
+        internal static void BindConfig(ConfigFile Config)
+        {
             OverlayKey = Config.Bind("1. Measurement", "Overlay key", new KeyboardShortcut(KeyCode.Insert),
                 "Shows or hides the FPS / frame time overlay.");
             OverlayVisible = Config.Bind("1. Measurement", "Show overlay", false, "Overlay visible.");
@@ -201,7 +237,8 @@ namespace SPTOptimizer.Client
             ShellCullDistance = Config.Bind(loot, "Spent shell casing draw distance (m)", 40f,
                 new ConfigDescription("0 = game value.", new AcceptableValueRange<float>(0f, 3000f)));
 
-            const string gfx = "4. Graphics (runtime caps, 0 = game value)";
+            // Section and key names must not contain = \n \t \ " ' [ ] (BepInEx throws, and Awake dies silently).
+            const string gfx = "4. Graphics (runtime caps, 0 means game value)";
             ScopeResolution = Config.Bind(gfx, "Scope render resolution (px)", 768,
                 new ConfigDescription("The game renders magnified scopes at 1024x1024. Applies the next time a scope " +
                 "camera is created (next raid).", new AcceptableValueRange<int>(0, 2048)));
@@ -219,7 +256,7 @@ namespace SPTOptimizer.Client
                 new ConfigDescription("Lower = objects switch to simpler models sooner (fewer triangles and draw calls).",
                 new AcceptableValueRange<float>(0f, 4f)));
 
-            const string raw = "6. Raw performance (runtime, 0 = game value)";
+            const string raw = "6. Raw performance (runtime, 0 means game value)";
             ProcessPriority = Config.Bind(raw, "Process priority", System.Diagnostics.ProcessPriorityClass.High,
                 "Windows scheduling priority for the game. Applied at startup.");
             MaxCatchUpSeconds = Config.Bind(raw, "Max catch-up after a hitch (s)", 0.1f,
@@ -254,7 +291,21 @@ namespace SPTOptimizer.Client
                 new AcceptableValueRange<float>(10f, 300f)));
             ThrottleEvery = Config.Bind("3. Experimental", "Throttle every N frames", 3,
                 new ConfigDescription("", new AcceptableValueRange<int>(2, 8)));
+        }
 
+        private void InstallAll()
+        {
+            InstallPatches();
+            gameObject.AddComponent<PerfOverlay>();
+            gameObject.AddComponent<GraphicsTuner>();
+            gameObject.AddComponent<PerformanceTuner>();
+            gameObject.AddComponent<AsyncVisionCastsDriver>();
+            gameObject.AddComponent<SptDebugLogHook>();
+        }
+
+        /// <summary>All Harmony patches. Also run by the test harness against the real game assemblies.</summary>
+        internal static void InstallPatches()
+        {
             Install("raycast job flush", JobFlushPatch.Install);
             Install("Fika solo send skip", FikaSoloPatch.Install);
             Install("bullet-visibility throttle", BallisticCullPatch.Install);
@@ -269,28 +320,29 @@ namespace SPTOptimizer.Client
             Install("SAIN combat patches", SainCombatPatches.Install);
             Install("async vision casts", Patches.AsyncVisionCasts.Install);
             Install("spike profiler", SpikeProfiler.Install);
-
-            gameObject.AddComponent<PerfOverlay>();
-            gameObject.AddComponent<GraphicsTuner>();
-            gameObject.AddComponent<PerformanceTuner>();
-            gameObject.AddComponent<AsyncVisionCastsDriver>();
-            gameObject.AddComponent<SptDebugLogHook>();
-
-            Logger.LogInfo($"SPT Optimizer {Version} loaded");
         }
+
+        internal static int InstalledCount => _installed;
+        internal static int FailedCount => _failed;
 
         private static void Install(string name, Func<Harmony, bool> install)
         {
             try
             {
-                if (!install(Harmony))
+                if (install(Harmony))
                 {
+                    _installed++;
+                }
+                else
+                {
+                    _failed++;
                     Log.LogWarning($"SPT Optimizer: {name} not installed (target not found).");
                 }
             }
             catch (Exception ex)
             {
-                Log.LogWarning($"SPT Optimizer: {name} failed to install: {ex.Message}");
+                _failed++;
+                Log.LogWarning($"SPT Optimizer: {name} failed to install: {ex}");
             }
         }
     }

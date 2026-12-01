@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the plugin's real startup outside the game: binds the BepInEx config and applies every Harmony patch to the
+    real game, SAIN and Fika assemblies, then reports which patches installed. It never executes game code.
+
+    Run:  dotnet run -c Release -p:SptPath="D:\SPT"   (from this folder; builds the plugin first)
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>SPTOptimizer.Harness</AssemblyName>
+    <SptPath Condition="'$(SptPath)' == ''">D:\SPT</SptPath>
+    <ManagedDir>$(SptPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
+    <BepInExCore>$(SptPath)\BepInEx\core</BepInExCore>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\client\SPTOptimizer.Client\SPTOptimizer.Client.csproj" Private="true" />
+    <Reference Include="$(BepInExCore)\BepInEx.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+  </ItemGroup>
+</Project>

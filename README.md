@@ -4,8 +4,12 @@ A performance patch for single-player Tarkov (SPT 4.1.6). The goal is a steady 1
 RTX 2070 / 64 GB machine wherever that's possible. Tarkov is limited by its main thread (bots, animation, draw
 calls), so most of the work goes there.
 
-> **Status: early test build.** 0.1.3 compiles against SPT 4.1.6 but has not been played in game yet. Expect rough
-> edges; if something misbehaves, turn that switch off and open an issue with your `BepInEx/LogOutput.log`.
+> **Status: early test build.** 0.1.4 compiles against SPT 4.1.6 and its startup is checked offline (see Test below),
+> but it has not been played in game yet. **0.1.0 to 0.1.3 never started** (an invalid config section name made the
+> plugin stop before installing anything), so this is the first version that actually does anything. If something
+> misbehaves, turn that switch off and open an issue with your `BepInEx/LogOutput.log`.
+>
+> A working install logs `SPT Optimizer 0.1.4 loaded: N patches installed` in `BepInEx/LogOutput.log`.
 
 Every optimization has its own switch in the BepInEx config (`com.sptoptimizer.client.cfg`, or F12 in game with
 Configuration Manager). A patch that can't find its target logs a warning and stays off.
@@ -22,7 +26,7 @@ game's own value.
 **Co-op note:** bot AI runs on the raid host. A player who joins someone else's raid sees bots as network puppets, so
 the bot AI savings only help the host (or a solo player). Rendering, scope and graphics savings help everyone.
 
-## What it does (client plugin 0.1.3)
+## What it does (client plugin 0.1.4)
 
 | Setting | Default | What it does |
 | --- | --- | --- |
@@ -75,6 +79,22 @@ Extract the release zip into your SPT folder (the one with `EscapeFromTarkov.exe
 cd client/SPTOptimizer.Client
 dotnet build -c Release -p:SptPath="C:\path\to\SPT"
 ```
+
+## Test (offline startup check)
+
+`tests/Harness` runs the plugin's real startup outside the game: it binds the config through BepInEx and applies
+every Harmony patch to the real game, SAIN and Fika assemblies, then lists what was patched. It never runs game code.
+Run it under Unity's Mono (the game's runtime family), for example the one that ships with the Unity 2022.3 Editor:
+
+```
+cd tests/Harness
+dotnet build -c Release -p:SptPath="C:\path\to\SPT"
+"C:\Program Files\Unity\Hub\Editor\2022.3.43f1\Editor\Data\MonoBleedingEdge\bin\mono.exe" bin\Release\net472\SPTOptimizer.Harness.exe "C:\path\to\SPT"
+```
+
+Expected offline: config bound; every patch group installed except "scope camera" and "map-light updates", whose
+game classes have static constructors that need the running engine (they install in game). Mono may print
+"cant resolve internal call" lines and crash on exit; both are because no engine is loaded.
 
 ## How to measure
 
