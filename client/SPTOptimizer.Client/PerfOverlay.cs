@@ -84,7 +84,27 @@ namespace SPTOptimizer.Client
                 {
                     WriteBenchmark();
                 }
+
+                var spikes = SpikeProfiler.Flush(_map);
+                if (spikes != null)
+                {
+                    Plugin.Log.LogInfo(spikes);
+                }
+
+                var breakdown = SpikeProfiler.FlushAverages(_map);
+                if (breakdown != null)
+                {
+                    Plugin.Log.LogInfo(breakdown);
+                }
+
+                Plugin.Log.LogInfo(
+                    $"SPT Optimizer async vision casts: {AsyncVisionCasts.Served} answered from worker-thread batches, " +
+                    $"{AsyncVisionCasts.SyncCasts} run immediately.");
+                AsyncVisionCasts.Served = 0;
+                AsyncVisionCasts.SyncCasts = 0;
             }
+
+            SpikeProfiler.EndFrame(dt, _inRaid, _inRaid ? Math.Max(0, world.AllAlivePlayersList.Count - 1) : 0);
 
             if (!_inRaid)
             {
@@ -107,6 +127,7 @@ namespace SPTOptimizer.Client
             BotThrottle.Clear();
             BotUpdatePatches.Clear();
             BodyThrottlePatch.Clear();
+            AsyncVisionCasts.Clear();
         }
 
         private string BuildText()
@@ -160,6 +181,22 @@ namespace SPTOptimizer.Client
             if (Plugin.BodyThrottleEnabled.Value)
             {
                 sb.AppendFormat("bot bodies throttled this frame {0}\n", BodyThrottlePatch.SkippedThisFrame);
+            }
+
+            sb.AppendFormat("SAIN: hearing cached {0} / computed {1}, paths deferred {2}, cover deferred {3}\n",
+                SainCombatPatches.HearingCacheHits, SainCombatPatches.HearingComputed, SainCombatPatches.PathsDeferred,
+                SainCombatPatches.CoverDeferred);
+            if (Plugin.SpikeProfilerEnabled.Value)
+            {
+                sb.AppendFormat("main thread ms/frame: {0}\n", SpikeProfiler.DescribeAverages(5));
+                sb.AppendFormat("spikes this raid {0}; last: {1}\n", SpikeProfiler.Spikes.Count,
+                    SpikeProfiler.Describe(SpikeProfiler.Last));
+            }
+
+            if (Plugin.AsyncVisionCasts.Value)
+            {
+                sb.AppendFormat("vision casts: {0} from worker batches, {1} immediate, last batch {2}\n",
+                    AsyncVisionCasts.Served, AsyncVisionCasts.SyncCasts, AsyncVisionCasts.LastBatchSize);
             }
 
             if (BotUpdatePatches.BotExceptions > 0)

@@ -19,7 +19,7 @@ namespace SPTOptimizer.Client
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.sptoptimizer.client";
-        public const string Version = "0.1.2";
+        public const string Version = "0.1.3";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;
@@ -38,6 +38,17 @@ namespace SPTOptimizer.Client
         internal static ConfigEntry<float> GcSliceMs;
         internal static ConfigEntry<bool> LightUpdateFix;
         internal static ConfigEntry<bool> RaidCensus;
+        internal static ConfigEntry<bool> SpikeProfilerEnabled;
+        internal static ConfigEntry<float> SpikeThresholdMs;
+
+        // SAIN combat
+        internal static ConfigEntry<float> SainHearingCache;
+        internal static ConfigEntry<int> SainHearingMaxTries;
+        internal static ConfigEntry<int> SainPathBudget;
+        internal static ConfigEntry<int> SainCoverBudget;
+
+        // Multithreading
+        internal static ConfigEntry<bool> AsyncVisionCasts;
 
         // Bot AI throttling
         internal static ConfigEntry<bool> BotThrottleEnabled;
@@ -63,6 +74,17 @@ namespace SPTOptimizer.Client
         internal static ConfigEntry<int> ShadowCascadesCap;
         internal static ConfigEntry<float> ShadowDistanceCap;
         internal static ConfigEntry<float> LodBiasCap;
+
+        // Raw performance
+        internal static ConfigEntry<System.Diagnostics.ProcessPriorityClass> ProcessPriority;
+        internal static ConfigEntry<float> MaxCatchUpSeconds;
+        internal static ConfigEntry<bool> TwoBoneSkinning;
+        internal static ConfigEntry<float> MaxDrawDistance;
+        internal static ConfigEntry<float> TerrainPixelError;
+        internal static ConfigEntry<float> TerrainTreeDistance;
+        internal static ConfigEntry<float> TerrainDetailDistance;
+        internal static ConfigEntry<float> MaxIkDistance;
+        internal static ConfigEntry<float> MaxShellDistance;
 
         // Experimental (off by default)
         internal static ConfigEntry<bool> ThrottleOffscreenBotAnim;
@@ -110,6 +132,34 @@ namespace SPTOptimizer.Client
             RaidCensus = Config.Bind("1. Measurement", "Log map census at raid start", true,
                 "Writes one line to the BepInEx log per raid: light count and how many cast shadows, renderers, " +
                 "loose loot and bots. Useful for comparing maps and PCs.");
+
+            SpikeProfilerEnabled = Config.Bind("1. Measurement", "Spike profiler", true,
+                "Times the main game and SAIN systems every frame. When a frame spikes, records what each one took " +
+                "and whether a garbage collection ran. Written to BepInEx/SPT-Optimizer/spikes.csv at the end of each " +
+                "raid, with a summary line in the BepInEx log; the overlay shows the last spike.");
+            SpikeThresholdMs = Config.Bind("1. Measurement", "Spike threshold (ms)", 25f,
+                new ConfigDescription("A frame counts as a spike when it takes at least this long and at least twice " +
+                "the typical frame.", new AcceptableValueRange<float>(8f, 200f)));
+
+            const string sain = "2c. SAIN combat";
+            SainHearingCache = Config.Bind(sain, "Hearing path cache (s)", 0.5f,
+                new ConfigDescription("SAIN pathfinds (NavMesh) for every sound each bot hears, every gunshot and " +
+                "bullet flyby included. The result is reused for this long per bot and heard player while that " +
+                "player hasn't moved more than 1.5 m. 0 = off.", new AcceptableValueRange<float>(0f, 3f)));
+            SainHearingMaxTries = Config.Bind(sain, "Hearing path max tries", 4,
+                new ConfigDescription("SAIN tries up to 20 random points per heard sound. 0 = SAIN's value.",
+                new AcceptableValueRange<int>(0, 20)));
+            SainPathBudget = Config.Bind(sain, "Enemy path recalculations per frame", 3,
+                new ConfigDescription("Across all bots. Extra requests wait a frame. 0 = unlimited.",
+                new AcceptableValueRange<int>(0, 50)));
+            SainCoverBudget = Config.Bind(sain, "Cover checks per frame", 4,
+                new ConfigDescription("Across all bots. Skipped candidates are checked on the bot's next pass; " +
+                "existing cover is kept until rechecked. 0 = unlimited.", new AcceptableValueRange<int>(0, 50)));
+
+            AsyncVisionCasts = Config.Bind("2d. Multithreading", "Bot vision raycasts on worker threads", true,
+                "Bot line-of-sight and can-shoot checks (two raycasts per bot, enemy and body part) run as one batch " +
+                "on all CPU cores instead of one by one on the main thread. Answers can be one frame old; when the " +
+                "bot or target moved more than 25 cm the check runs immediately as before.");
 
             BotThrottleEnabled = Config.Bind("2b. Bot AI", "Throttle distant bot AI", true,
                 "Bots far from every human player think (decide, path, aim, SAIN logic) at a fixed rate instead of " +
@@ -163,11 +213,38 @@ namespace SPTOptimizer.Client
             ShadowCascadesCap = Config.Bind(gfx, "Max shadow cascades", 2,
                 new ConfigDescription("Each cascade draws the shadow casters in its range again.",
                 new AcceptableValueRange<int>(0, 4)));
-            ShadowDistanceCap = Config.Bind(gfx, "Max shadow distance (m)", 60f,
+            ShadowDistanceCap = Config.Bind(gfx, "Max shadow distance (m)", 45f,
                 new ConfigDescription("", new AcceptableValueRange<float>(0f, 300f)));
-            LodBiasCap = Config.Bind(gfx, "Max LOD bias", 2.5f,
+            LodBiasCap = Config.Bind(gfx, "Max LOD bias", 2f,
                 new ConfigDescription("Lower = objects switch to simpler models sooner (fewer triangles and draw calls).",
                 new AcceptableValueRange<float>(0f, 4f)));
+
+            const string raw = "6. Raw performance (runtime, 0 = game value)";
+            ProcessPriority = Config.Bind(raw, "Process priority", System.Diagnostics.ProcessPriorityClass.High,
+                "Windows scheduling priority for the game. Applied at startup.");
+            MaxCatchUpSeconds = Config.Bind(raw, "Max catch-up after a hitch (s)", 0.1f,
+                new ConfigDescription("Unity's default lets one frame run up to 20 fixed physics steps after a " +
+                "hitch, which makes the next frame slow too. 0 = Unity's 0.333 s.",
+                new AcceptableValueRange<float>(0f, 0.333f)));
+            TwoBoneSkinning = Config.Bind(raw, "Two-bone skinning", true,
+                "Skinned meshes (every player and bot body) blend 2 bones per vertex instead of 4.");
+            MaxDrawDistance = Config.Bind(raw, "Max draw distance (m)", 1000f,
+                new ConfigDescription("Caps the main camera's draw distance for every layer (the game uses Overall " +
+                "Visibility, up to 3000 m). Fewer distant objects to cull and draw.",
+                new AcceptableValueRange<float>(0f, 3000f)));
+            TerrainPixelError = Config.Bind(raw, "Min terrain pixel error", 10f,
+                new ConfigDescription("Higher = coarser distant terrain, fewer terrain patches.",
+                new AcceptableValueRange<float>(0f, 50f)));
+            TerrainTreeDistance = Config.Bind(raw, "Max terrain tree distance (m)", 0f,
+                new ConfigDescription("Unity terrain trees only. 0 = game value.", new AcceptableValueRange<float>(0f, 5000f)));
+            TerrainDetailDistance = Config.Bind(raw, "Max terrain detail distance (m)", 80f,
+                new ConfigDescription("Unity terrain details (grass/props on terrain).",
+                new AcceptableValueRange<float>(0f, 250f)));
+            MaxIkDistance = Config.Bind(raw, "Max weapon/IK animation distance for others (m)", 25f,
+                new ConfigDescription("Other players' and bots' procedural weapon animation and IK stop beyond this " +
+                "distance (the game uses 40 m).", new AcceptableValueRange<float>(0f, 200f)));
+            MaxShellDistance = Config.Bind(raw, "Max spent-shell simulation distance (m)", 15f,
+                new ConfigDescription("The game uses 25 m.", new AcceptableValueRange<float>(0f, 100f)));
 
             ThrottleOffscreenBotAnim = Config.Bind("3. Experimental", "Throttle off-screen bot animation", false,
                 "Updates the body animator of bots that are off screen and far away only every N frames (with the " +
@@ -189,9 +266,14 @@ namespace SPTOptimizer.Client
             Install("loot shadows", LootShadowPatch.Install);
             Install("raid-start tweaks", RaidStartPatch.Install);
             Install("map-light updates", LightPatches.Install);
+            Install("SAIN combat patches", SainCombatPatches.Install);
+            Install("async vision casts", Patches.AsyncVisionCasts.Install);
+            Install("spike profiler", SpikeProfiler.Install);
 
             gameObject.AddComponent<PerfOverlay>();
             gameObject.AddComponent<GraphicsTuner>();
+            gameObject.AddComponent<PerformanceTuner>();
+            gameObject.AddComponent<AsyncVisionCastsDriver>();
             gameObject.AddComponent<SptDebugLogHook>();
 
             Logger.LogInfo($"SPT Optimizer {Version} loaded");

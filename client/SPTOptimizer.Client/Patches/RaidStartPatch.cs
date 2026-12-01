@@ -100,7 +100,10 @@ namespace SPTOptimizer.Client.Patches
                 $"AdvancedLight {UnityEngine.Object.FindObjectsOfType<AdvancedLight>().Length}, " +
                 $"renderers {renderers.Length} (shadow casters {shadowCasters}), " +
                 $"loose loot {UnityEngine.Object.FindObjectsOfType<EFT.Interactive.LootItem>().Length}, " +
-                $"players/bots {world.AllAlivePlayersList.Count} " +
+                $"players/bots {world.AllAlivePlayersList.Count}, update queue {world.UpdateQueue}, " +
+                $"fixed step {Time.fixedDeltaTime * 1000f:0.0} ms, job workers " +
+                $"{Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount}, incremental GC {GarbageCollector.isIncremental}, " +
+                $"CPU threads {SystemInfo.processorCount} " +
                 $"({(Time.realtimeSinceStartup - start) * 1000f:0} ms)");
         }
 
