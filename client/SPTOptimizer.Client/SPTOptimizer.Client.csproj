@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SPT Optimizer client plugin (BepInEx, SPT 4.1.6).
+
+    Build:  dotnet build -c Release -p:SptPath="D:\SPT"
+    SptPath is the game folder (the one with EscapeFromTarkov.exe).
+    Fika and SAIN are optional: they are reached by reflection, never referenced.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>SPTOptimizer.Client</AssemblyName>
+    <RootNamespace>SPTOptimizer.Client</RootNamespace>
+    <Version>0.1.0</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Deterministic>true</Deterministic>
+    <SptPath Condition="'$(SptPath)' == ''">D:\SPT</SptPath>
+    <ManagedDir>$(SptPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
+    <BepInExCore>$(SptPath)\BepInEx\core</BepInExCore>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(BepInExCore)\BepInEx.dll" Private="false" />
+    <Reference Include="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Comfort.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Comfort.Unity.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.InputLegacyModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(ManagedDir)\Unity.Collections.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="CheckSptPath" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(BepInExCore)\BepInEx.dll')">
+    <Error Text="Game files not found. Build with -p:SptPath=&quot;&lt;game folder&gt;&quot; (the folder containing EscapeFromTarkov.exe)." />
+  </Target>
+</Project>
