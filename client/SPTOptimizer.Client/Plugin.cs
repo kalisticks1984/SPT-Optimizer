@@ -19,7 +19,7 @@ namespace SPTOptimizer.Client
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "com.sptoptimizer.client";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static ManualLogSource Log;
         internal static Harmony Harmony;

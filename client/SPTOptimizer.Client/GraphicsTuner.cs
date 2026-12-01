@@ -20,6 +20,15 @@ namespace SPTOptimizer.Client
         /// </summary>
         private static void ApplyLayerCulling()
         {
+            // Never touch CameraManager.Instance unless the game has created it: the getter creates the manager on
+            // first use, and game code treats CameraManager.Exist as "a camera is set up" (audio distances, SSR
+            // state...). Creating it early from here makes those paths throw in menus. Only act in a raid.
+            if (!EFT.CameraControl.CameraManager.Exist
+                || !Comfort.Common.Singleton<EFT.GameWorld>.Instantiated)
+            {
+                return;
+            }
+
             Camera cam;
             try
             {

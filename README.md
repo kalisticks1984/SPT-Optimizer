@@ -4,7 +4,7 @@ A performance patch for single-player Tarkov (SPT 4.1.6). The goal is a steady 1
 RTX 2070 / 64 GB machine wherever that's possible. Tarkov is limited by its main thread (bots, animation, draw
 calls), so most of the work goes there.
 
-> **Status: early test build.** 0.1.1 compiles against SPT 4.1.6 but has not been played in game yet. Expect rough
+> **Status: early test build.** 0.1.2 compiles against SPT 4.1.6 but has not been played in game yet. Expect rough
 > edges; if something misbehaves, turn that switch off and open an issue with your `BepInEx/LogOutput.log`.
 
 Every optimization has its own switch in the BepInEx config (`com.sptoptimizer.client.cfg`, or F12 in game with
@@ -16,7 +16,7 @@ game's own value.
 **Co-op note:** bot AI runs on the raid host. A player who joins someone else's raid sees bots as network puppets, so
 the bot AI savings only help the host (or a solo player). Rendering, scope and graphics savings help everyone.
 
-## What it does (client plugin 0.1.1)
+## What it does (client plugin 0.1.2)
 
 | Setting | Default | What it does |
 | --- | --- | --- |
